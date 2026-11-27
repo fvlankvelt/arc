@@ -3,6 +3,11 @@
 
 #include "ExprBuilder.h"
 
+// Expressions can have type arguments - those need to be specified
+// before the corresponding expressions can be bound to their slots.
+// These can be submitted to MC exploration, just like expressions are.
+// 
+
 class PartialExpr {
 public:
     PartialExpr(ExprBuilder& builder, type_t* type) :
@@ -200,7 +205,9 @@ public:
         }
     }
 
-    expr_t* build() const override;
+    expr_t* build() const override {
+        return builder.if_expr(predicate, _then, _else);
+    }
 
 private:
     expr_t* predicate;
@@ -235,7 +242,9 @@ public:
         }
     }
 
-    expr_t* build() const override;
+    expr_t* build() const override {
+        return builder.eq_expr(left, right);
+    }
 
 private:
     type_t* arg_type;

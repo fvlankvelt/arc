@@ -114,7 +114,8 @@ public:
         return type;
     }
 
-    std::vector<type_t *> list_types() const {
+    [[nodiscard]]
+    std::vector<type_t*> list_types() const {
         return types;
     }
 
@@ -159,7 +160,7 @@ public:
         return expr;
     }
 
-    expr_t * andor_expr(operation_t operation, expr_t* left, expr_t * right) {
+    expr_t* andor_expr(operation_t operation, expr_t* left, expr_t* right) {
         assert(operation == AND || operation == OR);
         expr_t* expr = (expr_t*)new_item(this->_exprs);
         expr->type = bool_type();
@@ -169,7 +170,7 @@ public:
         return expr;
     }
 
-    expr_t * not_expr(expr_t * negated) {
+    expr_t* not_expr(expr_t* negated) {
         expr_t* expr = (expr_t*)new_item(this->_exprs);
         expr->type = bool_type();
         expr->operation = NOT;
@@ -177,7 +178,7 @@ public:
         return expr;
     }
 
-    expr_t * int_expr(operation_t operation, expr_t * left, expr_t * right) {
+    expr_t* int_expr(operation_t operation, expr_t* left, expr_t* right) {
         expr_t* expr = (expr_t*)new_item(this->_exprs);
         expr->type = int_type();
         expr->operation = operation;
@@ -203,6 +204,15 @@ public:
         expr->_if.predicate = condition;
         expr->_if._then = then_branch;
         expr->_if._else = else_branch;
+        return expr;
+    }
+
+    expr_t* eq_expr(expr_t* left, expr_t* right) {
+        assert(left->type == right->type);
+        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        expr->type = &_bool_type;
+        expr->eq.left = left;
+        expr->eq.right = left;
         return expr;
     }
 
@@ -250,9 +260,9 @@ public:
         return expr;
     }
 
-    expr_t* leftright_expr(operation_t operation, expr_t * upstream) {
+    expr_t* leftright_expr(operation_t operation, expr_t* upstream) {
         expr_t* expr = (expr_t*)new_item(this->_exprs);
-        type_t * pair_type = upstream->type;
+        type_t* pair_type = upstream->type;
         expr->type = operation == LEFT ? pair_type->pair.left_type : pair_type->pair.right_type;
         expr->operation = operation;
         expr->leftright.pair = upstream;
@@ -294,7 +304,7 @@ public:
         return type;
     }
 
-    type_t * expand_type(type_t * type, type_stack_t * type_map) {
+    type_t* expand_type(type_t* type, type_stack_t* type_map) {
         switch (type->kind) {
         case FUNC_KIND:
             return func_type(
