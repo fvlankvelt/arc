@@ -51,7 +51,7 @@ public:
                 return type;
             }
         }
-        type_t* type = (type_t*)new_item(this->_types);
+        auto type = (type_t*)new_item(this->_types);
         type->kind = LIST_KIND;
         type->list.element_type = element_type;
         types.push_back(type);
@@ -64,7 +64,7 @@ public:
                 return type;
             }
         }
-        type_t* type = (type_t*)new_item(this->_types);
+        auto type = (type_t*)new_item(this->_types);
         type->kind = PAIR_KIND;
         type->pair.left_type = left_type;
         type->pair.right_type = right;
@@ -78,7 +78,7 @@ public:
                 return type;
             }
         }
-        type_t* type = (type_t*)new_item(this->_types);
+        auto type = (type_t*)new_item(this->_types);
         type->kind = EITHER_KIND;
         type->either.left_type = left_type;
         type->either.right_type = right;
@@ -93,7 +93,7 @@ public:
                 return type;
             }
         }
-        type_t* type = (type_t*)new_item(this->_types);
+        auto type = (type_t*)new_item(this->_types);
         type->kind = FUNC_KIND;
         type->function.return_type = return_type;
         type->function.argument_type = argument_type;
@@ -107,7 +107,7 @@ public:
                 return type;
             }
         }
-        type_t* type = (type_t*)new_item(this->_types);
+        auto type = (type_t*)new_item(this->_types);
         type->kind = TYPE_REFERENCE_KIND;
         type->reference.index = index;
         types.push_back(type);
@@ -120,7 +120,7 @@ public:
     }
 
     expr_t* bool_primitive(bool value) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = bool_type();
         expr->operation = PRIMITIVE;
         expr->primitive.boolean = value;
@@ -128,7 +128,7 @@ public:
     }
 
     expr_t* int_primitive(unsigned char value) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = int_type();
         expr->operation = PRIMITIVE;
         expr->primitive.integer = value;
@@ -136,7 +136,7 @@ public:
     }
 
     expr_t* type_expr(type_t* value) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = type_type();
         expr->operation = PRIMITIVE;
         expr->primitive.type = value;
@@ -144,7 +144,7 @@ public:
     }
 
     expr_t* func_expr(type_t* argument_type, expr_t* body) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = func_type(body->type, argument_type);
         expr->operation = FUNC;
         expr->func.body = body;
@@ -152,7 +152,7 @@ public:
     }
 
     expr_t* eval_expr(expr_t* function, expr_t* argument) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = function->type->function.return_type;
         expr->operation = EVAL;
         expr->eval.function = function;
@@ -162,7 +162,7 @@ public:
 
     expr_t* andor_expr(operation_t operation, expr_t* left, expr_t* right) {
         assert(operation == AND || operation == OR);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = bool_type();
         expr->operation = operation;
         expr->andor.left = left;
@@ -171,7 +171,7 @@ public:
     }
 
     expr_t* not_expr(expr_t* negated) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = bool_type();
         expr->operation = NOT;
         expr->_not.negated = negated;
@@ -179,7 +179,7 @@ public:
     }
 
     expr_t* int_expr(operation_t operation, expr_t* left, expr_t* right) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = int_type();
         expr->operation = operation;
         expr->arithmetic.left = left;
@@ -188,7 +188,7 @@ public:
     }
 
     expr_t* ref_expr(type_t* type, unsigned int index) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = type;
         expr->operation = REFERENCE;
         expr->reference.index = index;
@@ -198,7 +198,7 @@ public:
     expr_t* if_expr(expr_t* condition, expr_t* then_branch, expr_t* else_branch) {
         assert(condition->type == this->bool_type());
         assert(then_branch->type == else_branch->type);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = then_branch->type;
         expr->operation = IF;
         expr->_if.predicate = condition;
@@ -209,7 +209,7 @@ public:
 
     expr_t* eq_expr(expr_t* left, expr_t* right) {
         assert(left->type == right->type);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = &_bool_type;
         expr->eq.left = left;
         expr->eq.right = left;
@@ -217,7 +217,7 @@ public:
     }
 
     expr_t* empty(type_t* element_type) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = list_type(element_type);
         expr->operation = PRIMITIVE;
         return expr;
@@ -226,7 +226,7 @@ public:
     expr_t* cons_expr(expr_t* head, expr_t* tail) {
         assert(tail->type->kind == LIST_KIND);
         assert(head->type == tail->type->list.element_type);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = tail->type;
         expr->operation = CONS;
         expr->cons.head = head;
@@ -242,7 +242,7 @@ public:
         assert(nonempty_return_type->kind == FUNC_KIND);
         assert(nonempty_return_type->function.return_type == empty->type);
         assert(nonempty_return_type->function.argument_type == list->type);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = empty->type;
         expr->operation = ELEM;
         expr->elem.list = list;
@@ -252,7 +252,7 @@ public:
     }
 
     expr_t* pair_expr(expr_t* left, expr_t* right) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = pair_type(left->type, right->type);
         expr->operation = PAIR;
         expr->pair.left = left;
@@ -261,7 +261,7 @@ public:
     }
 
     expr_t* leftright_expr(operation_t operation, expr_t* upstream) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         type_t* pair_type = upstream->type;
         expr->type = operation == LEFT ? pair_type->pair.left_type : pair_type->pair.right_type;
         expr->operation = operation;
@@ -270,7 +270,7 @@ public:
     }
 
     expr_t* either_expr(expr_t* value, type_t* other_type, bool is_left) {
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = is_left ? either_type(value->type, other_type) : either_type(other_type, value->type);
         expr->operation = EITHER;
         expr->either.value = value;
@@ -285,7 +285,7 @@ public:
         // assert(map_left->type->function.argument_type == either->type->either.left_type);
         // assert(map_right->type->function.argument_type == either->type->either.right_type);
         // assert(map_left->type->function.return_type == map_right->type->function.return_type);
-        expr_t* expr = (expr_t*)new_item(this->_exprs);
+        auto expr = (expr_t*)new_item(this->_exprs);
         expr->type = map_left->type->function.return_type;
         expr->operation = SWITCH;
         expr->_switch.either = either;
@@ -294,7 +294,7 @@ public:
         return expr;
     }
 
-    type_t* resolve_type(type_t* type, type_stack_t* type_map) {
+    static type_t* resolve_type(type_t* type, type_stack_t* type_map) {
         if (type->kind == TYPE_REFERENCE_KIND) {
             type_t* resolved = find_type(type_map, type->reference.index);
             if (resolved) {
