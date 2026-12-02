@@ -1,3 +1,4 @@
+#include <functional>
 #include <ios>
 #include <memory>
 #include <random>
@@ -10,6 +11,18 @@
 #include "PartialExpr.h"
 
 #include "../util/io.h"
+
+/**
+ * A set of candidates for each slot is created.  All of those are evaluated in parallel, where
+ * each candidate only gets to see the input/output data and the syntax tree as it has been constructed
+ * so far.
+ *
+ * Each slot gets a categorical distribution (softmax) over its candidates.  All slots with an entropy
+ * below a threshold can be filled (thompson sampling), or just the slot with lowest entropy if none
+ * are below the threshold.
+ *
+ * When expanding the tree, before expressions can be created, types must be selected.
+ */
 
 namespace
 {
@@ -27,38 +40,36 @@ namespace
     struct Candidate {
         std::shared_ptr<Slot> slot;
         std::shared_ptr<PartialExpr> expr;
-        auto operator<=>(const Candidate&) const = default;
     };
 }
 
-std::set<Candidate> create_candidates(const std::shared_ptr<Slot>& slot, ExprBuilder& builder) {
-    std::set<Candidate> candidates;
+std::vector<Candidate> create_candidates(const std::shared_ptr<Slot>& slot, ExprBuilder& builder) {
+    std::vector<Candidate> candidates(0);
+    std::vector<std::shared_ptr<TypedPartialExpr>> partials(0);
     switch (slot->type->kind) {
     case BOOL_KIND:
         {
             const std::shared_ptr<PrimitiveExpr> true_expr(new PrimitiveExpr(builder, slot->type));
             true_expr->set_bool(true);
-            candidates.insert({.slot = slot, .expr = true_expr});
+            candidates.push_back({.slot = slot, .expr = true_expr});
 
             const std::shared_ptr<PrimitiveExpr> false_expr(new PrimitiveExpr(builder, slot->type));
             false_expr->set_bool(false);
-            candidates.insert({.slot = slot, .expr = false_expr});
+            candidates.push_back({.slot = slot, .expr = false_expr});
 
-            for (auto& type : builder.list_types()) {
-                std::shared_ptr<EqExpr> eq_expr(new EqExpr(builder, type));
-                candidates.insert({.slot = slot, .expr = eq_expr});
-            }
+            std::shared_ptr<EqExpr> eq_expr(new EqExpr(builder));
+            partials.push_back(eq_expr);
         }
         break;
     case INT_KIND:
         for (int i = 0; i <= 10; i++) {
             std::shared_ptr<PrimitiveExpr> int_expr(new PrimitiveExpr(builder, slot->type));
             int_expr->set_int(i);
-            candidates.insert({.slot = slot, .expr = int_expr});
+            candidates.push_back({.slot = slot, .expr = int_expr});
         }
         for (operation_t op : {ADD, SUB, MUL, DIV}) {
             std::shared_ptr<ArithExpr> arith_expr(new ArithExpr(builder, op));
-            candidates.insert({.slot = slot, .expr = arith_expr});
+            candidates.push_back({.slot = slot, .expr = arith_expr});
         }
         break;
     case TYPE_KIND:
@@ -66,24 +77,8 @@ std::set<Candidate> create_candidates(const std::shared_ptr<Slot>& slot, ExprBui
             for (auto& type : builder.list_types()) {
                 std::shared_ptr<PrimitiveExpr> type_expr(new PrimitiveExpr(builder, slot->type));
                 type_expr->set_type(type);
-                candidates.insert({.slot = slot, .expr = type_expr});
+                candidates.push_back({.slot = slot, .expr = type_expr});
             }
-            /*
-            // add TYPE_REFERENCE_KIND references to TYPE_KIND arguments on the stack
-            std::shared_ptr context(slot->context);
-            int ref_counter = 0;
-            while (context) {
-                if (context->expr.operation() == FUNC) {
-                    const type_t* type = context->expr.get_type();
-                    if (type->function.argument_type == slot->type) {
-                        type_t* ref_type = builder.ref_type(ref_counter++);
-                        std::shared_ptr<PrimitiveExpr> ref_expr(new PrimitiveExpr(builder, slot->type));
-                        ref_expr->set_type(ref_type);
-                        candidates.insert({.slot = slot, .expr = ref_expr});
-                    }
-                }
-            }
-            */
         }
         break;
     case TYPE_REFERENCE_KIND:
@@ -92,29 +87,29 @@ std::set<Candidate> create_candidates(const std::shared_ptr<Slot>& slot, ExprBui
     case FUNC_KIND:
         {
             std::shared_ptr<FuncExpr> expr(new FuncExpr(builder, slot->type));
-            candidates.insert({.slot = slot, .expr = expr});
+            candidates.push_back({.slot = slot, .expr = expr});
         }
         break;
     case LIST_KIND:
         {
             std::shared_ptr<PrimitiveExpr> nil_expr(new PrimitiveExpr(builder, slot->type));
-            candidates.insert({.slot = slot, .expr = nil_expr});
+            candidates.push_back({.slot = slot, .expr = nil_expr});
             std::shared_ptr<ConsExpr> cons_expr(new ConsExpr(builder, slot->type->list.element_type));
-            candidates.insert({.slot = slot, .expr = cons_expr});
+            candidates.push_back({.slot = slot, .expr = cons_expr});
         }
         break;
     case PAIR_KIND:
         {
             std::shared_ptr<PairExpr> nil_expr(new PairExpr(builder, slot->type));
-            candidates.insert({.slot = slot, .expr = nil_expr});
+            candidates.push_back({.slot = slot, .expr = nil_expr});
         }
         break;
     case EITHER_KIND:
         {
             std::shared_ptr<EitherExpr> left_expr(new EitherExpr(builder, slot->type, true));
-            candidates.insert({.slot = slot, .expr = left_expr});
+            candidates.push_back({.slot = slot, .expr = left_expr});
             std::shared_ptr<EitherExpr> right_expr(new EitherExpr(builder, slot->type, false));
-            candidates.insert({.slot = slot, .expr = right_expr});
+            candidates.push_back({.slot = slot, .expr = right_expr});
         }
         break;
     }
@@ -128,53 +123,33 @@ std::set<Candidate> create_candidates(const std::shared_ptr<Slot>& slot, ExprBui
             if (type->function.argument_type == slot->type) {
                 std::shared_ptr<ReferenceExpr> ref_expr(new ReferenceExpr(builder, slot->type));
                 ref_expr->set_index(ref_counter);
-                candidates.insert({.slot = slot, .expr = ref_expr});
+                candidates.push_back({.slot = slot, .expr = ref_expr});
                 ref_counter++;
             }
         }
         context = context->parent;
     }
 
-    // from an eval
-    for (auto& type : builder.list_types()) {
-        std::shared_ptr<EvalExpr> eval_expr(new EvalExpr(builder, slot->type, type));
-        candidates.insert({.slot = slot, .expr = eval_expr});
-    }
-
     // from an if
     {
         std::shared_ptr<IfExpr> if_expr(new IfExpr(builder, slot->type));
-        candidates.insert({.slot = slot, .expr = if_expr});
+        candidates.push_back({.slot = slot, .expr = if_expr});
     }
 
-    // from a fold / elem
-    for (auto& type : builder.list_types()) {
-        std::shared_ptr<ElemExpr> elem_expr(new ElemExpr(builder, slot->type, type));
-        candidates.insert({.slot = slot, .expr = elem_expr});
-    }
+    // from an eval, fold / elem, left/right from a pair, either
+    // these operations need a type argument
+    partials.push_back(std::make_shared<EvalExpr>(builder, slot->type));
+    partials.push_back(std::make_shared<ElemExpr>(builder, slot->type));
+    partials.push_back(std::make_shared<LeftRightExpr>(builder, LEFT, slot->type));
+    partials.push_back(std::make_shared<LeftRightExpr>(builder, RIGHT, slot->type));
+    partials.push_back(std::make_shared<SwitchExpr>(builder, slot->type));
 
-    // as left/right from a pair
-    for (auto& type : builder.list_types()) {
-        if (type->kind != PAIR_KIND) {
-            continue;
+    for (auto& partial : partials) {
+        for (auto& type : builder.list_types()) {
+            if (std::shared_ptr<PartialExpr> bound = partial->bind(type)) {
+                candidates.push_back({.slot = slot, .expr = bound});
+            }
         }
-        if (type->pair.left_type == slot->type) {
-            std::shared_ptr<LeftRightExpr> left_expr(new LeftRightExpr(builder, LEFT, type));
-            candidates.insert({.slot = slot, .expr = left_expr});
-        }
-        if (type->pair.right_type == slot->type) {
-            std::shared_ptr<LeftRightExpr> right_expr(new LeftRightExpr(builder, RIGHT, type));
-            candidates.insert({.slot = slot, .expr = right_expr});
-        }
-    }
-
-    // from an either
-    for (auto& type : builder.list_types()) {
-        if (type->kind != EITHER_KIND) {
-            continue;
-        }
-        std::shared_ptr<SwitchExpr> switch_expr(new SwitchExpr(builder, slot->type, type));
-        candidates.insert({.slot = slot, .expr = switch_expr});
     }
 
     return candidates;

@@ -1,36 +1,80 @@
 #ifndef ARC_PARTIALEXPR_H
 #define ARC_PARTIALEXPR_H
 
+#include <memory>
+
 #include "ExprBuilder.h"
+
+class PartialType {
+public:
+    explicit PartialType(const int n_slots) : n_slots(n_slots), slots(n_slots) {
+    }
+
+    const int n_slots;
+
+    void put(int idx, type_t* type) {
+        slots.at(idx) = type;
+    }
+
+private:
+    std::vector<type_t*> slots;
+};
 
 // Expressions can have type arguments - those need to be specified
 // before the corresponding expressions can be bound to their slots.
 // These can be submitted to MC exploration, just like expressions are.
-// 
 
 class PartialExpr {
 public:
-    PartialExpr(ExprBuilder& builder, type_t* type) :
-        builder(builder), type(type) {
+    PartialExpr(ExprBuilder& builder, type_t* type, bool needs_type_argument = false) :
+        needs_type_argument(needs_type_argument), builder(builder), type(type) {
     };
 
     virtual ~PartialExpr() = 0;
 
-    const type_t * get_type() const {
+    const type_t* get_type() const {
         return type;
     }
 
     virtual const operation_t operation() const;
 
-    virtual std::vector<type_t*> slots() const;
-
-    virtual void put(int idx, expr_t* expr);
-
-    virtual expr_t* build() const;
+    bool needs_type_argument;
 
 protected:
+    virtual std::vector<type_t*> slots() const;
+    virtual void put(int idx, expr_t* expr);
+    virtual expr_t* build() const;
+
     ExprBuilder& builder;
     type_t* type;
+};
+
+class TypedPartialExpr : public PartialExpr {
+public:
+    TypedPartialExpr(ExprBuilder& builder, type_t* type) :
+        PartialExpr(builder, type, true), type_argument(nullptr) {
+    };
+
+    std::shared_ptr<PartialExpr> bind(type_t* arg_type) const {
+        std::shared_ptr<TypedPartialExpr> result = clone();
+        if (result->do_bind(arg_type)) {
+            return result;
+        }
+        return nullptr;
+    }
+
+protected:
+    virtual std::shared_ptr<TypedPartialExpr> clone() const = 0;
+
+    [[nodiscard]]
+    virtual bool do_bind(type_t* arg_type) {
+        assert(needs_type_argument);
+        type_argument = arg_type;
+        needs_type_argument = false;
+        return true;
+    }
+
+    type_t* type_argument;
 };
 
 class FuncExpr : public PartialExpr {
@@ -45,6 +89,7 @@ public:
         return FUNC;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {type->function.return_type};
     }
@@ -66,12 +111,10 @@ private:
     expr_t* body;
 };
 
-class EvalExpr : public PartialExpr {
+class EvalExpr : public TypedPartialExpr {
 public:
-    EvalExpr(ExprBuilder& builder, type_t* result_type, type_t* argument_type) :
-        PartialExpr(builder, result_type),
-        argument_type(argument_type) {
-        func_type = builder.func_type(type, argument_type);
+    EvalExpr(ExprBuilder& builder, type_t* result_type) :
+        TypedPartialExpr(builder, result_type), func_type(0) {
         function = nullptr;
         argument = nullptr;
     }
@@ -80,10 +123,20 @@ public:
         return EVAL;
     }
 
+protected:
+    std::shared_ptr<TypedPartialExpr> clone() const override {
+        return std::make_shared<EvalExpr>(*this);
+    }
+
+    bool do_bind(type_t* arg_type) override {
+        func_type = builder.func_type(type, arg_type);
+        return TypedPartialExpr::do_bind(arg_type);
+    }
+
     std::vector<type_t*> slots() const override {
         return {
             func_type,
-            argument_type,
+            type_argument,
         };
     }
 
@@ -94,7 +147,7 @@ public:
             function = expr;
             break;
         case 1:
-            assert(expr->type == argument_type);
+            assert(expr->type == type_argument);
             argument = expr;
             break;
         default:
@@ -111,7 +164,6 @@ public:
 
 private:
     type_t* func_type;
-    type_t* argument_type;
 
     expr_t* function;
     expr_t* argument;
@@ -130,6 +182,7 @@ public:
         return _operation;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         switch (_operation) {
         case NOT:
@@ -178,6 +231,7 @@ public:
         return IF;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {
             builder.bool_type(),
@@ -215,10 +269,10 @@ private:
     expr_t* _else;
 };
 
-class EqExpr : public PartialExpr {
+class EqExpr : public TypedPartialExpr {
 public:
-    EqExpr(ExprBuilder& builder, type_t* arg_type) :
-        PartialExpr(builder, builder.bool_type()), arg_type(arg_type) {
+    EqExpr(ExprBuilder& builder) :
+        TypedPartialExpr(builder, builder.bool_type()) {
         left = nullptr;
         right = nullptr;
     }
@@ -227,13 +281,18 @@ public:
         return EQ;
     }
 
+protected:
+    std::shared_ptr<TypedPartialExpr> clone() const override {
+        return std::make_shared<EqExpr>(*this);
+    }
+
     std::vector<type_t*> slots() const override {
-        return {arg_type, arg_type};
+        return {type_argument, type_argument};
     }
 
     void put(int idx, expr_t* expr) override {
         assert(idx < 2);
-        assert(expr->type == arg_type);
+        assert(expr->type == type_argument);
         if (!idx) {
             left = expr;
         }
@@ -247,7 +306,6 @@ public:
     }
 
 private:
-    type_t* arg_type;
     expr_t* left;
     expr_t* right;
 };
@@ -266,6 +324,7 @@ public:
         return _operation;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {builder.int_type(), builder.int_type()};
     }
@@ -304,6 +363,7 @@ public:
         return CONS;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {element_type, type};
     }
@@ -333,17 +393,10 @@ private:
     expr_t* tail;
 };
 
-class ElemExpr : public PartialExpr {
+class ElemExpr : public TypedPartialExpr {
 public:
-    ElemExpr(ExprBuilder& builder, type_t* type, type_t* element_type) :
-        PartialExpr(builder, type), element_type(element_type) {
-        nonempty_type = builder.func_type(
-            builder.func_type(
-                type,
-                builder.list_type(element_type)
-            ),
-            element_type
-        );
+    ElemExpr(ExprBuilder& builder, type_t* type) :
+        TypedPartialExpr(builder, type), nonempty_type(nullptr) {
         list = nullptr;
         empty = nullptr;
         nonempty = nullptr;
@@ -353,9 +406,25 @@ public:
         return ELEM;
     }
 
+protected:
+    std::shared_ptr<TypedPartialExpr> clone() const override {
+        return std::make_shared<ElemExpr>(*this);
+    }
+
+    bool do_bind(type_t* elem_type) override {
+        nonempty_type = builder.func_type(
+            builder.func_type(
+                type,
+                builder.list_type(elem_type)
+            ),
+            elem_type
+        );
+        return TypedPartialExpr::do_bind(elem_type);
+    }
+
     std::vector<type_t*> slots() const override {
         return {
-            builder.list_type(element_type),
+            builder.list_type(type_argument),
             type,
             nonempty_type
         };
@@ -364,7 +433,7 @@ public:
     void put(int idx, expr_t* expr) override {
         switch (idx) {
         case 0:
-            assert(expr->type == builder.list_type(element_type));
+            assert(expr->type == builder.list_type(type_argument));
             list = expr;
             break;
         case 1:
@@ -385,7 +454,6 @@ public:
     }
 
 private:
-    type_t* element_type;
     type_t* nonempty_type;
     expr_t* list;
     expr_t* empty;
@@ -405,6 +473,7 @@ public:
         return PAIR;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {type->pair.left_type, type->pair.right_type};
     }
@@ -433,12 +502,10 @@ private:
     expr_t* right;
 };
 
-class LeftRightExpr : public PartialExpr {
+class LeftRightExpr : public TypedPartialExpr {
 public:
-    LeftRightExpr(ExprBuilder& builder, operation_t operation, type_t* pair_type) :
-        PartialExpr(builder, operation == LEFT ? pair_type->pair.left_type : pair_type->pair.right_type),
-        pair_type(pair_type),
-        _operation(operation) {
+    LeftRightExpr(ExprBuilder& builder, operation_t operation, type_t* result_type) :
+        TypedPartialExpr(builder, result_type), _operation(operation), pair_type(0) {
         assert(operation == LEFT || operation == RIGHT);
         upstream = nullptr;
     }
@@ -447,13 +514,28 @@ public:
         return _operation;
     }
 
+protected:
+    std::shared_ptr<TypedPartialExpr> clone() const override {
+        return std::make_shared<LeftRightExpr>(*this);
+    }
+
+    bool do_bind(type_t* pair_type) override {
+        if (pair_type->kind != PAIR_KIND
+            || (_operation == LEFT && pair_type->pair.left_type != type)
+            || (_operation == RIGHT && pair_type->pair.right_type != type)
+        ) {
+            return false;
+        }
+        return TypedPartialExpr::do_bind(pair_type);
+    }
+
     std::vector<type_t*> slots() const override {
-        return {pair_type};
+        return {type_argument};
     }
 
     void put(int idx, expr_t* expr) override {
         assert(idx == 0);
-        assert(expr->type == pair_type);
+        assert(expr->type == type_argument);
         upstream = expr;
     }
 
@@ -462,7 +544,6 @@ public:
     }
 
 private:
-    type_t* pair_type;
     operation_t _operation;
     expr_t* upstream;
 };
@@ -470,8 +551,7 @@ private:
 class EitherExpr : public PartialExpr {
 public:
     EitherExpr(ExprBuilder& builder, type_t* either_type, bool is_left) :
-        PartialExpr(builder, either_type),
-        is_left(is_left) {
+        PartialExpr(builder, either_type), is_left(is_left) {
         value = nullptr;
     }
 
@@ -479,6 +559,7 @@ public:
         return EITHER;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {is_left ? type->either.left_type : type->either.right_type};
     }
@@ -498,13 +579,10 @@ private:
     expr_t* value;
 };
 
-class SwitchExpr : public PartialExpr {
+class SwitchExpr : public TypedPartialExpr {
 public:
-    SwitchExpr(ExprBuilder& builder, type_t* type, type_t* either_type) :
-        PartialExpr(builder, type), either_type(either_type) {
-        assert(either_type->kind == EITHER_KIND);
-        map_left_type = builder.func_type(type, either_type->either.left_type);
-        map_right_type = builder.func_type(type, either_type->either.right_type);
+    SwitchExpr(ExprBuilder& builder, type_t* type) :
+        TypedPartialExpr(builder, type), map_left_type(nullptr), map_right_type(nullptr) {
         either = nullptr;
         map_left = nullptr;
         map_right = nullptr;
@@ -514,9 +592,23 @@ public:
         return SWITCH;
     }
 
+protected:
+    std::shared_ptr<TypedPartialExpr> clone() const override {
+        return std::make_shared<SwitchExpr>(*this);
+    }
+
+    bool do_bind(type_t* either_type) override {
+        if (either_type->kind != EITHER_KIND) {
+            return false;
+        }
+        map_left_type = builder.func_type(type, either_type->either.left_type);
+        map_right_type = builder.func_type(type, either_type->either.right_type);
+        return TypedPartialExpr::do_bind(either_type);
+    }
+
     std::vector<type_t*> slots() const override {
         return {
-            either_type,
+            type_argument,
             map_left_type,
             map_right_type,
         };
@@ -525,7 +617,7 @@ public:
     void put(int idx, expr_t* expr) override {
         switch (idx) {
         case 0:
-            assert(expr->type == either_type);
+            assert(expr->type == type_argument);
             either = expr;
             break;
         case 1:
@@ -546,7 +638,6 @@ public:
     }
 
 private:
-    type_t* either_type;
     type_t* map_left_type;
     type_t* map_right_type;
     expr_t* either;
@@ -580,6 +671,7 @@ public:
         return PRIMITIVE;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {};
     }
@@ -624,6 +716,7 @@ public:
         return REFERENCE;
     }
 
+protected:
     std::vector<type_t*> slots() const override {
         return {};
     }
