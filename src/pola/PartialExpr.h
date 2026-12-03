@@ -30,7 +30,7 @@ public:
         needs_type_argument(needs_type_argument), builder(builder), type(type) {
     };
 
-    virtual ~PartialExpr() = 0;
+    virtual ~PartialExpr() = default;
 
     [[nodiscard]]
     const type_t* get_type() const {
@@ -38,7 +38,7 @@ public:
     }
 
     [[nodiscard]]
-    virtual const operation_t operation() const;
+    virtual const operation_t operation() const = 0;
 
     bool needs_type_argument;
 
@@ -61,12 +61,12 @@ public:
 
 protected:
     [[nodiscard]]
-    virtual std::vector<type_t*> slots() const;
+    virtual std::vector<type_t*> slots() const = 0;
 
-    virtual void put(int idx, expr_t* expr);
+    virtual void put(int idx, expr_t* expr) = 0;
 
     [[nodiscard]]
-    virtual expr_t* build() const;
+    virtual expr_t* build() const = 0;
 
     ExprBuilder& builder;
     type_t* type;
@@ -529,7 +529,7 @@ private:
 class LeftRightExpr : public TypedPartialExpr {
 public:
     LeftRightExpr(ExprBuilder& builder, operation_t operation, type_t* result_type) :
-        TypedPartialExpr(builder, result_type), _operation(operation), pair_type(0) {
+        TypedPartialExpr(builder, result_type), _operation(operation) {
         assert(operation == LEFT || operation == RIGHT);
         upstream = nullptr;
     }

@@ -63,8 +63,8 @@ std::vector<std::shared_ptr<PartialExpr>> Slot::create_candidates(ExprBuilder& b
         std::shared_ptr context(this->context);
         int ref_counter = 0;
         while (context) {
-            if (context->expr.operation() == FUNC) {
-                const type_t* type = context->expr.get_type();
+            if (context->expr->operation() == FUNC) {
+                const type_t* type = context->expr->get_type();
                 if (type->function.argument_type == this->_type) {
                     std::shared_ptr<ReferenceExpr> ref_expr(new ReferenceExpr(builder, this->_type));
                     ref_expr->set_index(ref_counter);
@@ -97,8 +97,8 @@ std::vector<std::shared_ptr<PartialExpr>> Slot::create_candidates(ExprBuilder& b
         std::shared_ptr context(this->context);
         int ref_counter = 0;
         while (context) {
-            if (context->expr.operation() == FUNC) {
-                const type_t* type = context->expr.get_type();
+            if (context->expr->operation() == FUNC) {
+                const type_t* type = context->expr->get_type();
                 if (type->function.argument_type->kind == TYPE_KIND) {
                     type_t* ref_type = builder.ref_type(ref_counter++);
                     for (auto& partial : partials) {

@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "ast.h"
-#include "util/mem.h"
+#include "../util/mem.h"
 
 typedef struct _type_stack {
     type_t* type;

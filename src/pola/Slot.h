@@ -6,6 +6,12 @@
 struct Context {
     std::shared_ptr<PartialExpr> expr;
     std::shared_ptr<Context> parent;
+
+    explicit Context(
+        const std::shared_ptr<PartialExpr>& expr,
+        const std::shared_ptr<Context>& parent
+    ) : expr(expr), parent(parent) {
+    }
 };
 
 class Slot {

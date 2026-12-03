@@ -10,7 +10,9 @@
 #include "PartialExpr.h"
 #include "Slot.h"
 
+extern "C" {
 #include "../util/io.h"
+}
 
 int main(int argc, char* argv[]) {
     FILE* out = stdout;
@@ -54,7 +56,8 @@ int main(int argc, char* argv[]) {
         );
         std::vector<std::shared_ptr<Slot>> slots;
         auto start = std::make_shared<FuncExpr>(builder, transformation_type);
-        auto context = std::make_shared<Context>(start, nullptr);
+        auto root = std::shared_ptr<Context>(nullptr);
+        auto context = std::make_shared<Context>(start, root);
         auto start_slots = start->get_slots();
         for (auto index = 0; index < start_slots.size(); index++) {
             slots.emplace_back(new Slot(start_slots[index], index, context));
