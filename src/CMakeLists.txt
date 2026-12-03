@@ -15,6 +15,8 @@ add_library(util
 )
 add_library(pola
         pola/ast.cpp
+        pola/Slot.cpp
+        pola/Slot.h
 )
 target_link_libraries(util ${CJSON_LIBRARIES} ${TORCH_LIBRARIES})
 set_property(TARGET util PROPERTY CXX_STANDARD 20)

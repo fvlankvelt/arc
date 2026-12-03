@@ -32,17 +32,40 @@ public:
 
     virtual ~PartialExpr() = 0;
 
+    [[nodiscard]]
     const type_t* get_type() const {
         return type;
     }
 
+    [[nodiscard]]
     virtual const operation_t operation() const;
 
     bool needs_type_argument;
 
+    [[nodiscard]]
+    std::vector<type_t*> get_slots() const {
+        assert(!needs_type_argument);
+        return slots();
+    }
+
+    void put_expr(int idx, expr_t* expr) {
+        assert(!needs_type_argument);
+        put(idx, expr);
+    }
+
+    [[nodiscard]]
+    expr_t* do_build() const {
+        assert(!needs_type_argument);
+        return build();
+    }
+
 protected:
+    [[nodiscard]]
     virtual std::vector<type_t*> slots() const;
+
     virtual void put(int idx, expr_t* expr);
+
+    [[nodiscard]]
     virtual expr_t* build() const;
 
     ExprBuilder& builder;
@@ -64,6 +87,7 @@ public:
     }
 
 protected:
+    [[nodiscard]]
     virtual std::shared_ptr<TypedPartialExpr> clone() const = 0;
 
     [[nodiscard]]
